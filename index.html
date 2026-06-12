@@ -110,7 +110,7 @@
 
     //벽돌
     let bricks = []
-    let bricksRow = 3
+    let bricksRow = 5
     let bricksCol = 6
     let bricksW = 100
     let bricksH = 25
@@ -386,9 +386,14 @@
         }
 
     //초기화면
-    startBg.onload = function(){
-    drawStartScreen()
-    }
+    window.addEventListener("load", async () => {
+
+        await document.fonts.load("70px gameFont")
+
+        if(startBg.complete){
+            drawStartScreen()
+        }
+    })
     
     // 시작버튼 클릭시 게임 시작
     startBtn.addEventListener("click",function(){

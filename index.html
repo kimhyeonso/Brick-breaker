@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>벽돌 깨기 게임</title>
+    <link rel="stylesheet" href="./css/reset.css">
+
+    <style>
+        @font-face {
+            font-family: "gameFont";
+            src: url(./font/VT323-Regular.ttf);
+            font-weight: 400;
+        }
+
+        body{
+            font-family: "gameFont";
+            width: 100%;
+            height: 100vh;
+            background-color: #333;
+            overflow: hidden;
+        }
+
+        #gameBox{
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+
+            background-image: url(./image/bgimage.png);
+            background-position: center;
+            background-size: cover;
+            background-repeat: no-repeat;
+        }
+
+        canvas{
+            margin-top: 17px;
+            border: 3px solid #ff4df0;
+            box-shadow:
+                0 0 8px rgba(255, 77, 240, 0.5),
+                0 0 15px rgba(255, 77, 240, 0.3),
+                0 0 25px rgba(0, 229, 255, 0.3);
+            background-color: #111;
+            border-radius: 20px;
+        }
+
+        #startBtn{
+            left: 50%; top: 60%;
+            transform: translateX(-50%);
+        }
+
+        .btn{
+            position: absolute;
+            padding: 10px 20px;
+            background-color: #fff;
+            color: #111;
+            font-size: 25px;
+            cursor: pointer;
+            border-radius: 10px;
+        }
+
+        #restartBtn{
+            left: 50%; top: 60%;
+            transform: translateX(-50%);
+
+            display: none;
+        }
+
+        .btn:hover{
+            background-color: #000;
+            color: #fff;
+        }
+
+    </style>
+
+</head>
+<body>
+    <div id="gameBox">
+        <canvas width="760px" height="580px"></canvas>
+        <button class="btn" id="startBtn">START</button>
+        <button class="btn" id="restartBtn">AGAIN</button>
+    </div>
+
+    <script>
+    const canvas = document.querySelector("canvas")
+    const restartBtn = document.getElementById("restartBtn")
+    const startBtn = document.getElementById("startBtn")
+
+    const ctx = canvas.getContext("2d")
+     
+    const startBg = new Image()
+    startBg.src = "./image/startBg.jpg"
+
+    let trail = []
+    const trailLength = 35
+
+    //공 만들기
+    let ballX
+    let ballY
+    let ballR = 10; //지름
+    let ballSpeedX
+    let ballSpeedY
+
+    // 바 만들기
+    let barX
+    let barY = canvas.height - 40 // 좌,우로 움직이고 위,아래는 움직이지 않기 때문에 고정시킨다
+    let barW = 100
+    let barH = 15
+
+    //벽돌
+    let bricks = []
+    let bricksRow = 3
+    let bricksCol = 6
+    let bricksW = 100
+    let bricksH = 25
+    let bricksGap = 15
+    
+    //게임 상태
+    let gameStarted
+    let gameOver
+    let isWin
+    let aniId
+
+    function startGame(){
+        ballX = canvas.width / 2
+        ballY = canvas.height - 80
+        ballSpeedX = 4
+        ballSpeedY = - 4 //공이 밑에서 위로 올라가야하기 때문에 - 를 준다
+
+        barX = canvas.width / 2 - barW / 2 // 바가 처음 시작할때 가운데 있어야 하기 때문, bar의 길이가 있기때문에 가운데로 가기 위해 나누기 2
+
+        // --------- 벽돌 정보 ---------
+        bricks = []
+        const brickColors = [
+            "#FF6B6B",
+            "#FF9F43",
+            "#FFD93D",
+            "#6BCB77",
+            "#4D96FF",
+            "#845EC2",
+            "#FF6F91",
+            "#00C9A7"
+        ]
+
+        //벽돌의 가로,세로 크기를 지정해주지 않았음 지금부터 생성
+        for(let row = 0; row < bricksRow; row++){
+            for(let col = 0; col < bricksCol; col++){
+                bricks.push({ 
+                    x : 55 + col * (bricksW + bricksGap), // 벽돌의 가로길이와 갭 길이를 갯수만큼 곱해서 가로로 나열함
+                    y : 40 + row * (bricksH + bricksGap),
+                    show : true,// 보이고, 
+
+                    color : brickColors[Math.floor(Math.random() * brickColors.length)]
+                })
+            }
+        }
+
+        // --------- 상태 정보 ---------
+        gameStarted = true
+        gameOver = false //게임 진행중
+        isWin = false
+        restartBtn.style.display = "none"
+
+        // --------- 애니메이션 실행 ---------
+        animate()
+    }
+    
+    //그리기
+    function draw(){
+
+        ctx.clearRect(0,0, canvas.width, canvas.height)
+
+        //공 흔적 넣기
+        for(let i = 0; i < trail.length; i++){
+
+            let alpha = i / trail.length
+
+            ctx.beginPath()
+            ctx.fillStyle = `rgba(255,215,0,${alpha * 0.5})`
+            ctx.arc(
+                trail[i].x,
+                trail[i].y,
+                ballR * (i / trail.length),
+                0,
+                Math.PI * 2
+            )
+            ctx.fill()
+        }
+
+        //공
+        ctx.beginPath()
+        ctx.fillStyle = "gold"
+        ctx.arc(ballX, ballY, ballR, 0, Math.PI*2)
+        ctx.fill()
+
+        //바
+        ctx.beginPath()
+        ctx.fillStyle = "brown"
+        ctx.fillRect(barX, barY, barW, barH) // fillRect에서 fill() 역할을 하고 있어서 이대로만
+
+        // 벽돌
+        for(let i = 0; i < bricks.length; i++){
+            if(bricks[i].show){
+
+                ctx.fillStyle = bricks[i].color
+                ctx.fillRect(bricks[i].x, bricks[i].y, bricksW, bricksH)
+
+                ctx.strokeStyle = "#ffffff"
+                ctx.lineWidth = 1
+                ctx.strokeRect(bricks[i].x, bricks[i].y, bricksW, bricksH)
+            }
+        }
+
+
+    }
+
+    //게임종료
+    function endGame(){
+        gameStarted = false
+        gameOver = true //게임 끝남
+        cancelAnimationFrame(aniId) // 애니메이션을 멈추세요
+
+        ctx.fillStyle = `rgba(0,0,0,.6)`
+        ctx.fillRect(0,0,canvas.width,canvas.height) // 캠퍼스 안에 전체 색은 fillStyle 색으로 바꿈
+
+        ctx.fillStyle = "white"
+        ctx.font = "70px gameFont";
+        ctx.textAlign = "center"
+        ctx.fillText("Game Over", canvas.width/2, canvas.height/2 - 50)
+
+        restartBtn.style.display = "block"
+
+        ctx.font = "30px gameFont";
+        ctx.fillText("PRESS SPACE TO RETRY",canvas.width / 2,canvas.height / 2)
+    }
+
+    restartBtn.addEventListener("click", function(){
+        startGame()
+    })
+
+    //움직이기
+    function move(){
+        // 공 좌표 이동 (스피드)
+        ballX += ballSpeedX
+        ballY += ballSpeedY
+
+        trail.push({
+            x: ballX,
+            y: ballY
+        })
+
+        if(trail.length > trailLength){
+            trail.shift()
+        }
+
+        // 공 왼쪽 오른쪽 벽에 닿았을때 튕기기
+        if( ballX + ballR > canvas.width || ballX - ballR < 0){
+            ballSpeedX = ballSpeedX * - 1
+        }
+
+        // 공 윗 벽에 닿았을때 튕기기
+        if(ballY - ballR < 0 ){
+            ballSpeedY = ballSpeedY * - 1
+        }
+
+        //공이 바에 닿았을때 튕기기
+        if(ballY + ballR > barY && ballX > barX && ballX < barW + barX){ //바의 길이 보다는 작은 부분에 튕겨야함 -> 바에 가로 값(barW)
+            ballSpeedY = ballSpeedY * - 1
+        }
+
+        //벽돌에 닿았을때 벽돌 없어지기
+        for(let i = 0; i <bricks.length; i++){
+            let b = bricks[i]
+            if(b.show && // 보이는 상태
+            ballX > b.x &&  
+            ballX < b.x + bricksW &&  // 바의 가로의 길이만큼
+            ballY + ballR > b.y && //공의 중심점이 아닌 공의 지름의 가장자리 부분이랑 닿을때
+            ballY - ballR < b.y + bricksH //공의 크기만큼 빼서 바의 세로 길이만큼
+            ){
+                b.show = false
+                ballSpeedY *= -1
+
+                // 남은 벽돌 확인
+                let remainBrick = bricks.filter(brick => brick.show)
+
+                if(remainBrick.length === 0){
+                    winGame()
+                    return
+                }
+            } 
+        }
+
+        //공이 바닥으로 떨어졌을때 게임 종료
+        if(ballY - ballR > canvas.height){
+            endGame()
+        }
+    }
+
+    //그리고 지우고 그리고 빨리 실행
+    function animate(){
+        if(gameOver) return
+
+        draw()
+        move()
+
+        aniId = requestAnimationFrame(animate)
+    }
+
+    canvas.addEventListener("mousemove",function(e){
+        let rect = canvas.getBoundingClientRect() 
+        // 정보제공
+        // {   x : x좌표값,
+        //     y : y좌표값,
+        //     w: 위드값,
+        //     h : 하이값,
+        //     top: top위치값,
+        //     left : left위치값,
+        //     ....
+        // }
+
+        let mouseX = e.clientX - rect.left
+        barX = mouseX - barW / 2
+
+        if(barX < 0){
+            barX = 0
+        }
+
+        if(barX + barW > canvas.width){
+            barX = canvas.width - barW
+        }
+    })
+
+    //start시 배경 이미지
+    function drawStartScreen(){
+        ctx.clearRect(0,0,canvas.width,canvas.height)
+
+        //배경 이미지 넣기
+        ctx.drawImage(startBg,0,0,startBg.width,startBg.height,0,0,canvas.width,canvas.height)
+
+        // 어둡게 덮기
+        ctx.fillStyle = "rgba(0,0,0,0.5)"
+        ctx.fillRect(0,0,canvas.width,canvas.height)
+
+        // 제목
+        ctx.font = "70px gameFont";
+        ctx.fillStyle = "white"
+        ctx.textAlign = "center"
+        ctx.fillText("Brick-breaking game", canvas.width/2, canvas.height/2 -50)
+
+        //추가
+        ctx.font = "30px gameFont"
+        ctx.fillText("Press SPACE or START", canvas.width/2, canvas.height/2)
+    }
+
+    // 게임 끝난 후 처음 페이지
+    function backToStart(){
+
+        restartBtn.style.display = "none"
+        startBtn.style.display = "block"
+
+        trail = []
+
+        drawStartScreen()
+    }
+
+    //게임 완료시 승리표시
+    function winGame(){
+        gameOver = true
+        gameStarted = false
+        isWin = true
+        cancelAnimationFrame(aniId)
+
+        ctx.fillStyle = "rgba(0,0,0,.6)"
+        ctx.fillRect(0,0,canvas.width,canvas.height)
+
+        ctx.fillStyle = "gold"
+        ctx.font = "70px gameFont";
+        ctx.textAlign = "center"
+        ctx.fillText("YOU WIN!", canvas.width/2, canvas.height/2 - 50)
+
+        ctx.font = "30px gameFont"
+        ctx.fillText("PRESS SPACE",canvas.width / 2,canvas.height / 2)
+
+        restartBtn.style.display = "block"
+        }
+
+    //초기화면
+    startBg.onload = function(){
+    drawStartScreen()
+    }
+    
+    // 시작버튼 클릭시 게임 시작
+    startBtn.addEventListener("click",function(){
+        startBtn.style.display = "none"
+        startGame()
+    })
+
+    //스페이스바 누르면 게임 시작
+    document.addEventListener("keydown", function(e){
+
+        if(e.code === "Space"){
+
+            e.preventDefault()
+
+            // 처음 시작
+            if(startBtn.style.display !== "none"){
+                startBtn.style.display = "none"
+                startGame()
+            }
+
+            // 승리 후 → 시작 화면
+            else if(isWin){
+                backToStart()
+            }
+
+            // 패배 후 → 재시작
+            else if(restartBtn.style.display === "block"){
+                startGame()
+            }
+        }
+    })
+</script>
+
+    
+</body>
+</html>
